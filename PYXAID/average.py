@@ -232,3 +232,138 @@ def average(namdtime,num_states,iconds,opt,MS,inp_dir,res_dir):
 
 
 # End of function
+
+
+def average_v2(namdtime, num_states, iconds, opt, MS, inp_dir, res_dir):  #added: suitable when the starting excitations
+    print('Calling average_v2')                                                                #are a subset of the declared states
+    dist_ex = []
+    all_ex = []
+    niconds = len(iconds)
+    i = 0
+    while i < niconds:
+        e = iconds[i][1]
+        all_ex.append(e)
+        if e in dist_ex:
+            pass
+        else:
+            dist_ex.append(e)
+        i += 1
+
+    print("All initial conditions", all_ex)
+    print("Distinct initial excitations", dist_ex)
+    print("Number of initial conditions = ", len(all_ex))
+    print("Number distinct initial excitations = ", len(dist_ex))
+
+    # ---- Part 1: microstate populations ----
+    if opt == 1 or opt == 12:
+
+        for in_ex in dist_ex:
+            print("initial excitation = ", in_ex)
+            print("initialization...")
+            num_runs = 0.0
+
+            # FIX: allocate over ALL num_states, not just the initial ones
+            P  = []
+            C  = []
+            EP = []
+            EC = []
+
+            t = 0
+            while t < namdtime:
+                p, c = [], []
+                j = 0
+                while j < num_states:          # it was len(ms)
+                    p.append(0.0)
+                    c.append(0.0)
+                    j += 1
+                P.append(p)
+                C.append(c)
+                EP.append([0.0])
+                EC.append([0.0])
+                t += 1
+
+            print("calculation...")
+            i = 0
+            while i < len(all_ex):
+                if all_ex[i] == in_ex:
+                    num_runs += 1.0
+
+                    eE = get_file(inp_dir + "/me_energies", i, namdtime, num_states, 5, 2)
+
+                    pP = get_file(inp_dir + "/out", i, namdtime, num_states, 3, 2)
+                    pe = sum_mult_arrays(eE, pP)
+                    EP = add_arrays(EP, pe)
+
+                    # FIX: NO contract_array here — keep all the states
+                    P = add_arrays(P, pP)          # it was contract_array(pP, ms)
+
+                    cC = get_file(inp_dir + "/me_pop", i, namdtime, num_states, 3, 2)
+                    ce = sum_mult_arrays(eE, cC)
+                    EC = add_arrays(EC, ce)
+
+                    # FIX: stessa cosa per SE populations
+                    C = add_arrays(C, cC)          # <-- it was contract_array(cC, ms)
+
+                i += 1
+
+            print("Number of runs for this excitation = ", num_runs)
+
+            # Ora scriviamo num_states colonne (tutti gli stati)
+            write_array(res_dir + "/sh_pop_ex", in_ex, namdtime, num_states, P, num_runs)
+            write_array(res_dir + "/se_pop_ex", in_ex, namdtime, num_states, C, num_runs)
+            write_array(res_dir + "/sh_en_ex",  in_ex, namdtime, 1,          EP, num_runs)
+            write_array(res_dir + "/se_en_ex",  in_ex, namdtime, 1,          EC, num_runs)
+
+    # ---- Part 2: macrostate populations ----
+    if opt == 2 or opt == 12:
+        num_macro_states = len(MS)
+
+        i = 0
+        while i < num_macro_states:
+            print("initial macro-excitation = ", i)
+            print("initialization...")
+
+            P  = []
+            C  = []
+            En = []
+
+            t = 0
+            while t < namdtime:
+                p, c, en = [], [], []
+                j = 0
+                while j < num_macro_states:
+                    p.append(0.0)
+                    c.append(0.0)
+                    en.append(0.0)
+                    j += 1
+                P.append(p)
+                C.append(c)
+                En.append(en)
+                t += 1
+
+            print("calculation...")
+            j = 0
+            num_runs = len(MS[i])
+            print("Number of microstates for this macrostate = ", num_runs)
+
+            while j < num_runs:
+                pEn = get_file(inp_dir  + "/me_energies", MS[i][j], namdtime, num_states, 5, 2)
+                cpEn = contract_array(pEn, MS)
+                En = add_arrays(En, cpEn)
+
+                # FIX: we read num_states cols (similar to what was written in part1)
+                pP = get_file(res_dir + "/sh_pop_ex", MS[i][j], namdtime, num_states, 3, 2)
+                cpP = contract_array(pP, MS)
+                P = add_arrays(P, cpP)
+
+                cC = get_file(res_dir + "/se_pop_ex", MS[i][j], namdtime, num_states, 3, 2)
+                ccC = contract_array(cC, MS)
+                C = add_arrays(C, ccC)
+
+                j += 1
+
+            write_array(res_dir + "/energy_macro_ex",  i, namdtime, num_macro_states, En, num_runs)
+            write_array(res_dir + "/sh_pop_macro_ex",  i, namdtime, num_macro_states, P,  num_runs)
+            write_array(res_dir + "/se_pop_macro_ex",  i, namdtime, num_macro_states, C,  num_runs)
+
+            i += 1
